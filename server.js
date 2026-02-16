@@ -4,94 +4,114 @@ const cors = require("cors");
 const path = require("path");
 
 const app = express();
+
+// ================= MIDDLEWARE =================
 app.use(cors());
 app.use(express.json());
-app.use(express.static(__dirname));
 
-
-app.use(express.json());
-
-// SQLite DB
-const db = new sqlite3.Database("./database.db");
-
-// Create tables
-db.run(`
-CREATE TABLE IF NOT EXISTS students (
- id INTEGER PRIMARY KEY AUTOINCREMENT,
- name TEXT,
- role TEXT,
- desc TEXT,
- photo TEXT
-)
-`);
-
-db.run(`
-CREATE TABLE IF NOT EXISTS memes (
- id INTEGER PRIMARY KEY AUTOINCREMENT,
- caption TEXT,
- author TEXT,
- image TEXT
-)
-`);
-
-db.run(`
-CREATE TABLE IF NOT EXISTS confessions (
- id INTEGER PRIMARY KEY AUTOINCREMENT,
- text TEXT,
- created DATETIME DEFAULT CURRENT_TIMESTAMP
-)
-`);
-
-// ================= STUDENTS =================
-
-app.get("/students", (req,res)=>{
- db.all("SELECT * FROM students",(err,rows)=>{
-   res.json(rows);
- });
+// ================= DATABASE =================
+const db = new sqlite3.Database("./database.db", (err) => {
+  if (err) console.error(err.message);
+  else console.log("SQLite connected");
 });
 
-app.post("/students",(req,res)=>{
- const {name,role,desc,photo}=req.body;
- db.run(
-   "INSERT INTO students(name,role,desc,photo) VALUES(?,?,?,?)",
-   [name,role,desc,photo],
-   ()=>res.json({success:true})
- );
+// ================= CREATE TABLES =================
+db.serialize(() => {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS students (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT,
+      role TEXT,
+      description TEXT,
+      photo TEXT
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS memes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      caption TEXT,
+      author TEXT,
+      image TEXT
+    )
+  `);
+
+  db.run(`
+    CREATE TABLE IF NOT EXISTS confessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      text TEXT,
+      created DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+});
+
+// ================= ROOT =================
+app.get("/", (req, res) => {
+  res.send("ClassHub Backend Running");
+});
+
+// ================= STUDENTS =================
+app.get("/students", (req, res) => {
+  db.all("SELECT * FROM students ORDER BY id DESC", [], (err, rows) => {
+    if (err) return res.status(500).json(err);
+    res.json(rows);
+  });
+});
+
+app.post("/students", (req, res) => {
+  const { name, role, desc, photo } = req.body;
+
+  db.run(
+    `INSERT INTO students(name, role, description, photo) VALUES(?,?,?,?)`,
+    [name, role, desc, photo],
+    function (err) {
+      if (err) return res.status(500).json(err);
+      res.json({ success: true, id: this.lastID });
+    }
+  );
 });
 
 // ================= MEMES =================
-
-app.get("/memes",(req,res)=>{
- db.all("SELECT * FROM memes ORDER BY id DESC",(e,r)=>res.json(r));
+app.get("/memes", (req, res) => {
+  db.all("SELECT * FROM memes ORDER BY id DESC", [], (err, rows) => {
+    if (err) return res.status(500).json(err);
+    res.json(rows);
+  });
 });
 
-app.post("/memes",(req,res)=>{
- const {caption,author,image}=req.body;
- db.run(
-   "INSERT INTO memes(caption,author,image) VALUES(?,?,?)",
-   [caption,author,image],
-   ()=>res.json({success:true})
- );
+app.post("/memes", (req, res) => {
+  const { caption, author, image } = req.body;
+
+  db.run(
+    `INSERT INTO memes(caption, author, image) VALUES(?,?,?)`,
+    [caption, author, image],
+    function (err) {
+      if (err) return res.status(500).json(err);
+      res.json({ success: true });
+    }
+  );
 });
 
 // ================= CONFESSIONS =================
-
-app.get("/confessions",(req,res)=>{
- db.all("SELECT * FROM confessions ORDER BY id DESC",(e,r)=>res.json(r));
+app.get("/confessions", (req, res) => {
+  db.all("SELECT * FROM confessions ORDER BY id DESC", [], (err, rows) => {
+    if (err) return res.status(500).json(err);
+    res.json(rows);
+  });
 });
 
-app.post("/confessions",(req,res)=>{
- db.run(
-   "INSERT INTO confessions(text) VALUES(?)",
-   [req.body.text],
-   ()=>res.json({success:true})
- );
+app.post("/confessions", (req, res) => {
+  const { text } = req.body;
+
+  db.run(`INSERT INTO confessions(text) VALUES(?)`, [text], function (err) {
+    if (err) return res.status(500).json(err);
+    res.json({ success: true });
+  });
 });
 
-app.listen(3000,()=>{
- console.log("Server running on port 3000");
-});
+// ================= PORT FOR RENDER =================
+const PORT = process.env.PORT || 3000;
 
-app.get("/", (req,res)=>{
-  res.sendFile(path.join(__dirname,"index.html"));
+app.listen(PORT, () => {
+  console.log("Server running on port " + PORT);
 });
